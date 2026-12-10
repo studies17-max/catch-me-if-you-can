@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Catch Me If You Can</title>
+<meta name="claude:search" content="A playful game page where polaroid-style photos run away whenever your cursor or finger gets close. Count your attempts, read the photos’ teasing messages, and after enough tries one photo gets tired so you can catch it for a confetti celebration. Similar to a runaway button prank or a reflex game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#FFF3C9;--ink:#23264A;--card:#fff;--muted:#6B6E8F;--hot:#FF4F6D;--cool:#2F7BFF;color-scheme:light;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1B1D36;--ink:#F4F1FF;--card:#2B2E52;--muted:#A9ABCB;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1B1D36;--ink:#F4F1FF;--card:#2B2E52;--muted:#A9ABCB;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Fredoka,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;touch-action:none}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;padding:1rem 1.25rem .5rem}
+h1{margin:0;font-size:clamp(1.6rem,5vw,2.6rem);font-weight:700;letter-spacing:-.02em;transform:rotate(-2deg)}
+.bar{display:flex;gap:.75rem;align-items:center}
+.count{font-size:1.1rem;color:var(--muted)}
+.count b{color:var(--hot);font-size:1.5rem}
+button.reset{font:inherit;font-weight:600;background:var(--ink);color:var(--bg);border:0;border-radius:999px;padding:.45rem 1rem;cursor:pointer}
+button.reset:focus-visible,.photo:focus-visible{outline:3px solid var(--cool);outline-offset:3px}
+p.hint{margin:0 1.25rem;color:var(--muted)}
+#arena{position:relative;flex:1;margin:.75rem}
+.photo{position:absolute;width:min(130px,26vw);background:var(--card);padding:8px 8px 26px;border-radius:4px;box-shadow:0 6px 18px rgba(35,38,74,.18);
+transition:left .4s cubic-bezier(.34,1.56,.64,1),top .4s cubic-bezier(.34,1.56,.64,1),transform .4s;cursor:pointer;user-select:none}
+.photo .pic{aspect-ratio:1;border-radius:2px;display:grid;place-items:center;font-size:clamp(2rem,8vw,3.2rem)}
+.photo span{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:.8rem;color:var(--muted)}
+.photo.tired{box-shadow:0 0 0 4px var(--hot),0 6px 18px rgba(35,38,74,.18)}
+.bubble{position:absolute;pointer-events:none;background:var(--hot);color:#fff;font-weight:600;padding:.2rem .6rem;border-radius:999px;white-space:nowrap;animation:pop 1s forwards}
+@keyframes pop{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-30px)}}
+#win{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.35);z-index:5}
+#win div{background:var(--card);padding:2rem;border-radius:16px;text-align:center;max-width:90%}
+#win h2{margin:.2rem 0;font-size:2rem}
+.confetti{position:fixed;top:-12px;width:10px;height:14px;z-index:6;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+@media (prefers-reduced-motion:reduce){.photo{transition:none}}
+</style>
+</head>
+<body>
+<header>
+<h1>Catch me if you can</h1>
+<div class="bar"><div class="count">Attempts: <b id="n">0</b></div><button class="reset" id="reset">Start over</button></div>
+</header>
+<p class="hint">Try to touch a photo. They’re faster than you think.</p>
+<div id="arena"></div>
+<div id="win"><div><div style="font-size:3rem">🎉</div><h2>Gotcha!</h2><p>You caught one after <b id="wn">0</b> attempts.</p><button class="reset" id="again">Play again</button></div></div>
+<script>
+const items=[["🐶","#FFD6A5","Biscuit"],["🌵","#CAFFBF","Spike"],["🍩","#FFC6FF","Sprinkles"],["🐙","#9BF6FF","Inky"],["🌈","#BDB2FF","Rainbow"],["🦊","#FFADAD","Rusty"],["🍉","#FDFFB6","Melon"],["🐢","#A0C4FF","Turbo"]];
+const taunts=["Too slow!","Nope!","Try again!","Missed me!","Ha!","Not today!","Almost!","Whoosh!"];
+const arena=document.getElementById('arena'),nEl=document.getElementById('n'),win=document.getElementById('win');
+let attempts=0,tired=null,done=false,photos=[];
+function rand(a,b){return a+Math.random()*(b-a)}
+function place(p){
+  const W=arena.clientWidth-p.offsetWidth,H=arena.clientHeight-p.offsetHeight;
+  let x,y,tries=0;
+  do{x=rand(0,Math.max(0,W));y=rand(0,Math.max(0,H));tries++}
+  while(tries<20&&photos.some(o=>o!==p&&Math.abs(o._x-x)<p.offsetWidth*.8&&Math.abs(o._y-y)<p.offsetHeight*.8));
+  p._x=x;p._y=y;p.style.left=x+'px';p.style.top=y+'px';p.style.transform=`rotate(${rand(-12,12)}deg)`;
+}
+function taunt(p){
+  const b=document.createElement('div');b.className='bubble';b.textContent=taunts[Math.floor(Math.random()*taunts.length)];
+  b.style.left=p._x+'px';b.style.top=Math.max(0,p._y-28)+'px';arena.appendChild(b);setTimeout(()=>b.remove(),1000);
+}
+function flee(p){
+  if(done||p===tired||p._busy)return;
+  p._busy=true;setTimeout(()=>p._busy=false,350);
+  taunt(p);place(p);attempts++;nEl.textContent=attempts;
+  if(attempts>=20&&!tired){tired=photos[Math.floor(Math.random()*photos.length)];tired.classList.add('tired');tired.querySelector('span').textContent='So tired…'}
+}
+function build(){
+  arena.innerHTML='';photos=[];attempts=0;tired=null;done=false;nEl.textContent=0;
+  const count=innerWidth<600?6:8;
+  items.slice(0,count).forEach(([e,c,name])=>{
+    const p=document.createElement('div');p.className='photo';p.tabIndex=0;p.setAttribute('role','button');p.setAttribute('aria-label','Photo of '+name);
+    p.innerHTML=`<div class="pic" style="background:${c}">${e}</div><span>${name}</span>`;
+    p.addEventListener('pointerdown',ev=>{ev.preventDefault();p===tired?catchIt():flee(p)});
+    p.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();p===tired?catchIt():flee(p)}});
+    arena.appendChild(p);photos.push(p);
+  });
+  photos.forEach(place);
+}
+function near(x,y){
+  const r=arena.getBoundingClientRect();
+  photos.forEach(p=>{
+    const cx=r.left+p._x+p.offsetWidth/2,cy=r.top+p._y+p.offsetHeight/2;
+    if(Math.hypot(x-cx,y-cy)<p.offsetWidth/2+100)flee(p);
+  });
+}
+addEventListener('pointermove',e=>near(e.clientX,e.clientY));
+addEventListener('touchstart',e=>{const t=e.touches[0];near(t.clientX,t.clientY)},{passive:true});
+function catchIt(){
+  if(done)return;done=true;document.getElementById('wn').textContent=attempts;win.style.display='grid';
+  const cols=['#FF4F6D','#2F7BFF','#FFC43D','#3DDC97','#B36BFF'];
+  for(let i=0;i<80;i++){const c=document.createElement('div');c.className='confetti';c.style.left=rand(0,100)+'vw';
+    c.style.background=cols[i%5];c.style.animationDuration=rand(1.8,3.5)+'s';c.style.animationDelay=rand(0,.6)+'s';
+    document.body.appendChild(c);setTimeout(()=>c.remove(),4500)}
+}
+document.getElementById('reset').onclick=build;
+document.getElementById('again').onclick=()=>{win.style.display='none';build()};
+addEventListener('resize',()=>photos.forEach(place));
+build();
+</script>
+</body>
+</html>
